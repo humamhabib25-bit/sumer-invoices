@@ -1,0 +1,9 @@
+// يجمع ملفات src بملف واحد index.html (يشتغل كموقع وكملف على الحاسبة). التشغيل: node build.mjs
+import { readFileSync as R, writeFileSync as W } from 'fs'; import { createHash } from 'crypto'; import { createRequire } from 'module';
+const req = createRequire(process.env.NODE_MODS ? process.env.NODE_MODS + '/x.js' : import.meta.url), es = req('esbuild'), S = f => R(new URL('src/' + f, import.meta.url), 'utf8');
+const js = es.transformSync('(function(){"use strict";\n' + ['core', 'store', 'calc', 'pdf', 'ui', 'form', 'pages', 'main'].map(f => S(f + '.js')).join('\n') + (process.env.TEST ? '\nwindow.T={ev:c=>eval(c)};' : '') + '\n})();', { target: ['safari12', 'chrome70'], supported: { destructuring: true }, minify: !process.env.TEST, charset: 'utf8' }).code.replace(/<\/script/g, '<\\/script');
+const font = [['arabic', 'U+0600-06FF,U+0750-077F,U+200C-200F,U+FB50-FDFF,U+FE70-FEFF'], ['latin', 'U+0000-00FF,U+2000-200B,U+2010-206F,U+2212']].flatMap(([s, r]) => [400, 600].map(w => `@font-face{font-family:"IBM Plex Sans Arabic";font-weight:${w};font-display:swap;unicode-range:${r};src:url(data:font/woff2;base64,${R(new URL(`src/fonts/${s}-${w}.woff2`, import.meta.url)).toString('base64')}) format("woff2")}`)).join('');
+const css = es.transformSync(S('style.css'), { loader: 'css', target: ['safari12'], minify: true, charset: 'utf8' }).code;
+let h = S('template.html'); h = h.replace('__CSS__', () => font + css).replace('__JS__', () => js);
+const out = process.env.OUT; if (out) { W(out, process.env.TEST ? h : h.replace(/<!--PWA-->.*<!--\/PWA-->/, '')); console.log(out, h.length); }
+else { h = h.replace(/<!--\/?PWA-->/g, ''); W(new URL('index.html', import.meta.url), h); W(new URL('sw.js', import.meta.url), S('sw.js').replace('__V__', createHash('sha1').update(h).digest('hex').slice(0, 10))); console.log('index.html', h.length); }
